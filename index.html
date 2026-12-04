@@ -38,7 +38,7 @@ details{margin:8px 0}.k{display:flex;gap:8px;align-items:center;padding:10px;bor
 <main><div class="hd"><div class="t">كنيسة العذراء وأبي سيفين</div><div class="s">مطرانية شبرا الخيمة</div><div class="l"></div></div><div id="app"><p class="mu" style="color:#fff;text-align:center">جاري التحميل…</p></div></main>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import {getFirestore,doc,getDoc,setDoc,updateDoc,deleteDoc,collection,getDocs,query,where,writeBatch} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import {getFirestore,doc,getDoc,setDoc,updateDoc,deleteDoc,deleteField,collection,getDocs,query,where,writeBatch} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import {getAuth,GoogleAuthProvider,signInWithPopup,onAuthStateChanged,signOut} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 const SUPER="magdysamuel.oc@gmail.com";
 const fb=initializeApp({apiKey:"AIzaSyB94W9NmSwavjwk2hqthV4FPZGjGumWAks",authDomain:"quiz-contest-52d78.firebaseapp.com",projectId:"quiz-contest-52d78",storageBucket:"quiz-contest-52d78.firebasestorage.app",messagingSenderId:"645046467400",appId:"1:645046467400:web:4452d8477dd0f2ad9ad17d"});
@@ -66,9 +66,11 @@ function probe(cfg){
   function go(force){
     if(sent)return;
     var t=((document.body&&document.body.innerText)||"").replace(/[٠-٩]/g,function(d){return D.indexOf(d)});
-    if(force!==true&&!/إعادة|اعادة|ابدأ من جديد|ابدأ مرة|العب مرة|حاول مرة|restart|try again|play again|retry|النتيجة النهائية|final score|تهانينا|congrat|انتهت|انتهى/i.test(t))return;
+    var res=/إعادة|اعادة|ابدأ من جديد|ابدأ مرة|العب مرة|حاول مرة|restart|try again|play again|retry|النتيجة النهائية|final score|تهانينا|congrat|انتهت|انتهى/i.test(t);if(force!==true&&!res)return;
     var k="(?:score|result|النتيجة|نتيجتك|الدرجة|درجتك|المجموع|مجموع|النقاط|نقاطك|حصلت على|you got|you scored|correct|الصحيحة|صحيحة)";
-    var m=t.match(new RegExp(k+"[^\\d\\n]{0,25}(\\d+(?:\\.\\d+)?)\\s*(?:\\/|من|out of)\\s*\\d+","i"))||t.match(new RegExp(k+"[^\\d\\n]{0,25}(\\d+(?:\\.\\d+)?)","i"));
+    var m=t.match(new RegExp(k+"[^\\d\\n]{0,25}(\\d+(?:\\.\\d+)?)\\s*(?:\\/|من|out of)\\s*\\d+","i"));
+    if(!m&&res){var q=t.match(/(\d+(?:\.\d+)?)\s*\/\s*(\d+)/);if(q&&+q[2]>0&&+q[2]>=+q[1])m=q}
+    if(!m)m=t.match(new RegExp(k+"[^\\d\\n]{0,25}(\\d+(?:\\.\\d+)?)","i"));
     var n=m?parseFloat(m[1]):null;
     if(n===null){try{if(typeof score==="number")n=score}catch(e){}}
     if(n===null)return;
@@ -211,7 +213,7 @@ function pick(cid){
   $("#sed").onclick=async()=>{const m=$("#nmd").value;let closeAt=0;if(m==="resume"){closeAt=new Date($("#ned").value).getTime();if(!isFinite(closeAt)){alert("حدّد التاريخ والوقت");return}}
     try{await updateDoc(doc(db,"contests",cid),{mode:m,closeAt});await updateDoc(doc(db,"pages",cid),{mode:m,closeAt});await load();pick(cid)}catch(e){alert("فشل التحديث")}}}
   $("#dsb").onclick=()=>dash(cid);$("#all").onclick=sendNext;$("#csv").onclick=()=>csv(cid);$("#rf").onclick=load;$("#pvb").onclick=()=>preview(cid);
-  $("#tb").onclick=e=>{const id=e.target.dataset?.id;if(id)sendTo(id)};
+  $("#tb").onclick=e=>{const id=e.target.dataset?.id,ed=e.target.dataset?.ed;if(id)sendTo(id);if(ed)editScore(ed)};
   renderTable();
 }
 async function preview(cid){
@@ -237,7 +239,7 @@ async function gen(){
 const rowsOf=cid=>codes.filter(x=>x.contest===cid).sort((a,b)=>(b.score??-1)-(a.score??-1)||((a.finishedAt-a.startedAt)||1e15)-((b.finishedAt-b.startedAt)||1e15));
 function renderTable(){
   if(!$("#tb"))return pick(sel);
-  const rs=rowsOf(sel),ct=contests.find(x=>x.id===sel),med=["🥇","🥈","🥉"];let rank=0;
+  const rs=rowsOf(sel),ct=contests.find(x=>x.id===sel),mine=ct?.owner===U?.uid,med=["🥇","🥈","🥉"];let rank=0;
   const left=rs.filter(x=>!x.sentAt&&!x.startedAt).length;
   $("#all").textContent=left?"إرسال التالي ("+left+" متبقي)":"إرسال للكل";
   $("#tb").innerHTML="<tr><th>#</th><th>الاسم</th><th>الرقم</th><th>الحالة</th><th>الدرجة</th><th>الزمن</th><th>واتساب</th></tr>"+rs.map(c=>{
@@ -245,11 +247,22 @@ function renderTable(){
     const t=done&&c.startedAt?Math.round((c.finishedAt-c.startedAt)/1000)+" ث":"-";
     const k=done?++rank:0;
     const btn=(c.startedAt&&ct?.mode!=="resume")||done?"":'<button class="'+(c.sentAt?"s":"")+'" data-id="'+c.id+'">'+(c.sentAt?"إعادة":"إرسال")+"</button>";
-    return "<tr><td>"+(done?(med[k-1]||k):"-")+"</td><td>"+esc(c.name)+"</td><td dir=ltr>"+esc(c.phone)+"</td><td>"+st+"</td><td>"+(done?esc(c.score):"-")+"</td><td>"+t+"</td><td>"+btn+"</td></tr>";
+    return "<tr><td>"+(done?(med[k-1]||k):"-")+"</td><td>"+esc(c.name)+"</td><td dir=ltr>"+esc(c.phone)+"</td><td>"+st+"</td><td>"+(done?esc(c.score):"-")+(mine&&(c.startedAt||done)?' <button class="s" data-ed="'+c.id+'" title="تعديل الدرجة">✏️</button>':"")+"</td><td>"+t+"</td><td>"+btn+"</td></tr>";
   }).join("");
   if($("#dcv"))paint(sel);
 }
 const waLink=c=>{const ct=contests.find(x=>x.id===sel);return "https://wa.me/"+c.phone+"?text="+encodeURIComponent($("#msg").value.replace("{name}",()=>c.name||"").replace("{close}",()=>ct?.closeAt?fmtD(ct.closeAt):"").replace("{link}",()=>BASE+"#p-"+c.id))};
+async function editScore(id){
+  const c=codes.find(x=>x.id===id);if(!c)return;
+  const v=prompt("الدرجة الصحيحة لـ "+(c.name||c.phone)+":\n(سيبها فاضية لمسح النتيجة وإعطائه فرصة جديدة)",c.score??"");
+  if(v===null)return;
+  try{
+    if(v.trim()==="")await updateDoc(doc(db,"codes",id),{score:deleteField(),finishedAt:deleteField(),startedAt:deleteField(),log:deleteField()});
+    else{const n=parseFloat(v.replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)));if(!isFinite(n)){alert("اكتب رقم");return}
+      await updateDoc(doc(db,"codes",id),{score:n,finishedAt:c.finishedAt||Date.now(),startedAt:c.startedAt||Date.now()})}
+    await load();
+  }catch(e){alert("فشل التعديل — غالبًا قواعد Firestore مش بتسمح لصاحب المسابقة بتعديل الدرجة.")}
+}
 async function sendTo(id){
   const c=codes.find(x=>x.id===id);if(!c)return;
   window.open(waLink(c),"_blank");
